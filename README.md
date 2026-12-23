@@ -16,7 +16,7 @@ npm run test:browser # installed Chrome/Chromium required; set CHROME_PATH if ne
 
 When ready:
 
-1. Put the **contents of `MoonAtlas/` at the root of a GitHub repository**, including the lockfile and `.github/` folder. This folder currently has no Git repository or remote.
+1. Push the **contents of `MoonAtlas/` at the root of the GitHub repository**, including the lockfile and `.github/` folder.
 2. In that repository, select **Settings → Pages → Source → GitHub Actions**. The workflow reads this existing configuration; it does not enable Pages automatically.
 3. Ensure the `github-pages` environment permits deployment from the default branch. Add required-reviewer protection if desired.
 4. From **Actions → Deploy MoonAtlas to Pages → Run workflow**, select the default branch. Running this workflow **publishes the site**; other branches are skipped.
@@ -43,6 +43,8 @@ The address also updates every two seconds with `?time=<UTC ISO timestamp>`, and
 The full-window ground view is a navigable perspective with an approximately 120° horizontal binocular field of view on wide screens; on narrow screens the vertical field is capped. Use **Fullscreen** to also hide browser chrome. Drag the sky or focus it and use the arrow keys to look around; **Find Moon** centers the current calculated direction. A dashed outline marks the Moon below the ideal level horizon as a teaching aid, not something visible through the ground. The path shows the next 24 hours above the horizon. Stars are decorative.
 
 The simultaneously visible orbit inset is an Earth-centered ecliptic projection with exaggerated sizes and distances, not a scale model. It uses calculated geocentric Moon and Sun directions. The phase disk illustrates illumination rather than exact lunar limb orientation. The displayed distance is Earth-center to Moon-center.
+
+Below it, **Orbital planes** compares Earth's equator with the Moon's instantaneous geocentric orbital plane; scroll the right-hand panel if needed. The gold line projects the Moon onto the equator, illustrating its geocentric declination (not Frankfurt's altitude). The Moon's changing declination contributes to the changing daily maximum altitude. The Moon moves around Earth in about 27.3 days; the orbital plane's nodes precess around the ecliptic in about 18.6 years. Its instantaneous plane also has shorter-period perturbations. Earth's grid rotates with sidereal time. The plane comes from the ephemeris position and velocity in the equator-of-date frame; the circular track, Earth's size and Moon's distance are schematic, not to scale.
 
 The cyan camera frustum and center ray start at a Frankfurt observer marker on the enlarged Earth. Their orientation and opening follow the actual ground camera, transformed from the local horizon to the same ecliptic-of-date frame as the Moon. They update with mouse/keyboard look, Find Moon, time changes and resizing. The inset projects the 3D frustum into its top-down view; length is schematic, and lines are drawn through Earth for clarity, not to imply visibility through the planet.
 

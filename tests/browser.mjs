@@ -38,6 +38,14 @@ try {
   const skyBox = await page.$eval('#sky-canvas', el => ({ width: el.clientWidth, height: el.clientHeight }));
   assert.deepEqual(skyBox, { width: 1440, height: 1100 }, 'The sky should fill the window');
   assert.ok(await page.$eval('#orbit-canvas', el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0));
+  assert.ok(await page.$eval('#planes-canvas', el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0));
+  assert.ok(await page.evaluate(() => document.querySelector('#planes-canvas').getBoundingClientRect().top > document.querySelector('#orbit-canvas').getBoundingClientRect().bottom), 'Orbital planes should appear below the existing orbit view');
+  const initialPlane = await page.$eval('#planes-canvas', el => ({ moon: el.dataset.moonDirection, normal: el.dataset.planeNormal, rotation: el.dataset.earthRotation }));
+  await page.focus('.right-stack');
+  await page.keyboard.press('End');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.ok(await page.$eval('.right-stack', el => el.scrollTop > 0), 'The orbital views and Moon events should be keyboard-scrollable');
+  await page.$eval('.right-stack', el => { el.scrollTop = 0; });
   assert.equal(await page.$$eval('select', els => els.length), 0);
   assert.equal(await page.$$eval('[data-step]', els => els.length), 10);
   assert.equal(await page.$eval('[data-step="day"][data-direction="-1"]', el => el.getAttribute('aria-label')), 'Step back one day');
@@ -94,6 +102,11 @@ try {
   await new Promise(resolve => setTimeout(resolve, 2600));
   assert.match(await page.$eval('#local-time', el => el.textContent), /17 Apr 2024, 22:00 CEST/);
   assert.notEqual(await page.$eval('#orbit-canvas', el => el.dataset.viewObserver), observerBeforeTimeChange, 'The observer must rotate with the simulated time');
+  const updatedPlane = await page.$eval('#planes-canvas', el => ({ moon: el.dataset.moonDirection, normal: el.dataset.planeNormal, rotation: el.dataset.earthRotation, declination: Number(el.dataset.declination) }));
+  assert.notEqual(updatedPlane.moon, initialPlane.moon, 'The orbital planes view must follow simulated lunar motion');
+  assert.notEqual(updatedPlane.normal, initialPlane.normal, 'The instantaneous orbit plane must follow the ephemeris');
+  assert.notEqual(updatedPlane.rotation, initialPlane.rotation, 'The Earth grid must follow sidereal rotation');
+  assert.match(await page.$eval('#declination', el => el.textContent), new RegExp(`${Math.abs(updatedPlane.declination).toFixed(1)}°`));
   assert.match(await page.$eval('#visibility', el => el.textContent), /ABOVE HORIZON/);
   assert.equal(await page.$eval('#sky-canvas', el => el.dataset.moonStyle), 'lit');
   assert.equal(await page.$eval('#sky-canvas', el => el.dataset.moonRimVisible), 'false', 'A well-lit Moon should not need a locating rim');
@@ -224,7 +237,7 @@ try {
   const rimMeasurements = await page.evaluate(async () => {
     const THREE = await import('/node_modules/.vite/deps/three.js');
     const { MoonScene } = await import('/src/scene.js');
-    const moon = new MoonScene(document.createElement('canvas'), document.createElement('canvas'));
+    const moon = new MoonScene(document.createElement('canvas'), document.createElement('canvas'), document.createElement('canvas'));
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-64, 64, 64, -64, 0.1, 100);
     camera.position.z = 10;
@@ -251,6 +264,7 @@ try {
       moon.resizeObserver.disconnect();
       moon.skyRenderer.dispose();
       moon.orbitRenderer.dispose();
+      moon.planesRenderer.dispose();
     }
     return results;
   });

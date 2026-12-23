@@ -2,7 +2,40 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import * as Astronomy from 'astronomy-engine';
 import { horizon, OBSERVER } from '../src/astronomy.js';
-import { orbitViewFrustum, skyVector, verticalFieldOfView } from '../src/scene.js';
+import { lunarOrbitGeometry, orbitViewFrustum, skyVector, verticalFieldOfView } from '../src/scene.js';
+
+describe('lunar orbital plane', () => {
+  const timestamp = Date.parse('2024-04-17T20:00:00Z');
+  const day = 86400000;
+
+  it('uses the geocentric equatorial position and its instantaneous orbital plane', () => {
+    const date = Astronomy.MakeTime(new Date(timestamp));
+    const moon = Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(date), Astronomy.GeoMoon(date));
+    const expected = new THREE.Vector3(moon.x, moon.z, -moon.y).normalize();
+    const geometry = lunarOrbitGeometry(timestamp);
+    expect(geometry.direction.distanceTo(expected)).toBeLessThan(1e-10);
+    expect(geometry.declination).toBeCloseTo(Math.asin(expected.y) * 180 / Math.PI, 8);
+    expect(geometry.normal.length()).toBeCloseTo(1);
+    expect(geometry.normal.dot(geometry.direction)).toBeCloseTo(0);
+    expect(geometry.normal.y).toBeGreaterThan(0);
+  });
+
+  it('shows monthly lunar motion, sidereal Earth rotation and much slower nodal precession', () => {
+    const start = lunarOrbitGeometry(timestamp);
+    const halfMonth = lunarOrbitGeometry(timestamp + 13.66 * day);
+    const month = lunarOrbitGeometry(timestamp + 27.32 * day);
+    const siderealDay = lunarOrbitGeometry(timestamp + 0.99727 * day);
+    const halfPrecession = lunarOrbitGeometry(timestamp + 9.3 * 365.25 * day);
+    const fullPrecession = lunarOrbitGeometry(timestamp + 18.6 * 365.25 * day);
+    expect(start.declination * halfMonth.declination).toBeLessThan(0);
+    expect(Math.abs(start.declination - month.declination)).toBeLessThan(5);
+    expect(start.normal.angleTo(month.normal)).toBeLessThan(0.02);
+    expect(start.normal.angleTo(halfPrecession.normal)).toBeGreaterThan(0.1);
+    expect(start.normal.angleTo(fullPrecession.normal)).toBeLessThan(0.02);
+    expect(Math.abs(Math.atan2(Math.sin(siderealDay.earthRotation - start.earthRotation),
+      Math.cos(siderealDay.earthRotation - start.earthRotation)))).toBeLessThan(0.001);
+  });
+});
 
 describe('ground view geometry', () => {
   it('places compass directions and altitude in the observer frame', () => {

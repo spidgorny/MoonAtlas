@@ -40,12 +40,19 @@ app.innerHTML = `
         <p class="look-hint" id="daily-maximum">Calculating today's maximum altitude…</p>
         <details class="model-details"><summary>How to read this <span>↗</span></summary><p>Earth's rotation carries the Moon across the sky in hours. Its orbit changes the Sun–Earth–Moon angle and therefore the phase over weeks.</p><p>The ground view starts with a roughly 120° horizontal binocular field of view on wide screens. Sun and Moon disks use angular diameters calculated from observer distance and mean radii (Sun: 695,700 km; Moon: 1,737.4 km). Stars are decorative. A dashed outline shows a body's calculated direction below an ideal level horizon, not visibility through the ground. Atmospheric distortion, lunar terrain and detailed eclipse effects are not modelled.</p><p>Positions use Astronomy Engine's approximate ephemerides for central Frankfurt (50.1109° N, 8.6821° E, 112 m). Altitude and azimuth are airless, topocentric angles. Rise and set include standard refraction and lunar-disc assumptions; transit is the upper meridian crossing. Events are independently searched forward and transit may be below the horizon.</p><p>The orbit inset is Earth-centered and looks down on the ecliptic. Sizes and distances, including the Sun marker, are schematic and not to scale. The phase disk is illustrative, not the exact local limb angle. Distance is geocentric. Berlin time includes CET/CEST. Educational approximations only; not for navigation or observation planning.</p></details>
       </aside>
-      <aside class="right-stack">
+      <aside class="right-stack" tabindex="0" aria-label="Orbital views and Moon events; scroll for more">
         <section class="glass orbit-panel" aria-label="Earth Moon Sun orbit view">
           <div class="panel-heading"><div><span class="overline">A DIFFERENT PERSPECTIVE</span><h2>Orbit view <span>↗</span></h2></div><span class="scale-label">NOT TO SCALE</span></div>
           <canvas id="orbit-canvas" role="img" aria-label="Earth-centered schematic of the Moon, Sun and current sky-view frustum from Frankfurt"></canvas>
           <div class="orbit-key"><span><i class="earth-key"></i> Earth</span><span><i class="moon-key"></i> Moon</span><span><i class="sun-key"></i> Sun direction</span></div>
           <p><span style="color:#9ee1df">◇ Your sky view</span> · Dot: Frankfurt. Cyan lines project the camera frustum and center direction onto the ecliptic view, including through Earth. Sizes &amp; frustum length are schematic.</p>
+        </section>
+        <section class="glass orbit-panel planes-panel" aria-label="Moon orbit and Earth equator">
+          <div class="panel-heading"><div><span class="overline">WHY THE HEIGHT CHANGES</span><h2>Orbital planes <span>↗</span></h2></div><span class="scale-label">NOT TO SCALE</span></div>
+          <canvas id="planes-canvas" role="img" aria-label="Schematic Earth equator and instantaneous lunar orbital plane, with the Moon projected onto the equator"></canvas>
+          <div class="planes-key"><span><i class="equator-key"></i> Earth’s equator</span><span><i class="plane-key"></i> Moon’s orbit</span></div>
+          <p id="declination">Geocentric declination: calculating…</p>
+          <p>The Moon moves around Earth in ≈27.3 days; its north–south position changes. The orbit plane precesses around the ecliptic in ≈18.6 years, not 27 days. Earth’s grid rotates daily. Circle, sizes and distance are schematic.</p>
         </section>
         <section class="glass events-panel" aria-label="Upcoming Moon events">
           <div class="panel-heading"><div><span class="overline">WHAT'S NEXT</span><h2>Moon events <span>↗</span></h2></div><small>from displayed time</small></div>
@@ -96,7 +103,7 @@ let scene;
 let urlError = false;
 
 try {
-  scene = new MoonScene($('#sky-canvas'), $('#orbit-canvas'));
+  scene = new MoonScene($('#sky-canvas'), $('#orbit-canvas'), $('#planes-canvas'));
 } catch (error) {
   $('#render-error').hidden = false;
   $('#render-error').textContent = `Unable to display the 3D views: ${error.message}. Enable WebGL and reload.`;
@@ -245,6 +252,8 @@ function frame(now) {
   const updatePath = now - lastPath > 600;
   if (scene) {
     scene.update(timestamp, data, updatePath, now);
+    const declination = Number($('#planes-canvas').dataset.declination);
+    $('#declination').textContent = `Geocentric declination: ${declination >= 0 ? '+' : '−'}${Math.abs(declination).toFixed(1)}° · gold line to equator`;
     const maximum = scene.dailyMaximum;
     $('#daily-maximum').textContent = `Daily max: ${maximum.altitude.toFixed(1)}° at ${formatLocal(new Date(maximum.time))}. Gold measure: horizon to the day's highest Moon position.`;
     $('#look-direction').textContent = `LOOKING ${Math.round((scene.yaw % 360 + 360) % 360)}° · ${Math.round(scene.pitch)}° ALT`;

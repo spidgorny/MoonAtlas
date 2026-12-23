@@ -16,6 +16,19 @@ export function skyVector(azimuth, altitude, radius = RADIUS) {
   return new THREE.Vector3(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt)).multiplyScalar(radius);
 }
 
+export function lunarOrbitGeometry(timestamp) {
+  const date = Astronomy.MakeTime(new Date(timestamp));
+  const state = Astronomy.RotateState(Astronomy.Rotation_EQJ_EQD(date), Astronomy.GeoMoonState(date));
+  const position = new THREE.Vector3(state.x, state.z, -state.y);
+  const velocity = new THREE.Vector3(state.vx, state.vz, -state.vy);
+  return {
+    direction: position.clone().normalize(),
+    normal: position.clone().cross(velocity).normalize(),
+    declination: Math.asin(position.y / position.length()) / DEG,
+    earthRotation: Astronomy.SiderealTime(date) * Math.PI / 12,
+  };
+}
+
 export function orbitViewFrustum(timestamp, camera) {
   const date = Astronomy.MakeTime(new Date(timestamp));
   const rotation = Astronomy.Rotation_HOR_EQJ(date, OBSERVER);
@@ -64,16 +77,21 @@ function compassLabel(label, azimuth) {
 }
 
 export class MoonScene {
-  constructor(skyCanvas, orbitCanvas) {
+  constructor(skyCanvas, orbitCanvas, planesCanvas) {
     this.skyRenderer = new THREE.WebGLRenderer({ canvas: skyCanvas, antialias: true, alpha: true });
     this.orbitRenderer = new THREE.WebGLRenderer({ canvas: orbitCanvas, antialias: true, alpha: true });
-    for (const renderer of [this.skyRenderer, this.orbitRenderer]) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.planesRenderer = new THREE.WebGLRenderer({ canvas: planesCanvas, antialias: true, alpha: true });
+    for (const renderer of [this.skyRenderer, this.orbitRenderer, this.planesRenderer]) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.camera = new THREE.PerspectiveCamera(80, 1, 0.1, 100);
     this.orbitCamera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
     this.orbitCamera.position.z = 20;
     this.orbitCamera.lookAt(0, 0, 0);
+    this.planesCamera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
+    this.planesCamera.position.set(5, 3.8, 7);
+    this.planesCamera.lookAt(0, 0, 0);
     this.sky = new THREE.Scene();
     this.orbit = new THREE.Scene();
+    this.planes = new THREE.Scene();
     this.yaw = 180;
     this.pitch = 15;
     this.horizontalFov = 120;
@@ -82,11 +100,13 @@ export class MoonScene {
     this.initialized = false;
     this.createSky();
     this.createOrbit();
+    this.createPlanes();
     this.setupLook(skyCanvas);
     this.resize();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(skyCanvas);
     this.resizeObserver.observe(orbitCanvas);
+    this.resizeObserver.observe(planesCanvas);
   }
 
   resize() {
@@ -106,6 +126,16 @@ export class MoonScene {
       this.orbitCamera.top = 4 * Math.max(1, 1 / aspect);
       this.orbitCamera.bottom = -4 * Math.max(1, 1 / aspect);
       this.orbitCamera.updateProjectionMatrix();
+    }
+    const planes = this.planesRenderer.domElement;
+    if (planes.clientWidth && planes.clientHeight) {
+      this.planesRenderer.setSize(planes.clientWidth, planes.clientHeight, false);
+      const aspect = planes.clientWidth / planes.clientHeight;
+      this.planesCamera.left = -3.4 * Math.max(1, aspect);
+      this.planesCamera.right = 3.4 * Math.max(1, aspect);
+      this.planesCamera.top = 3.4 * Math.max(1, 1 / aspect);
+      this.planesCamera.bottom = -3.4 * Math.max(1, 1 / aspect);
+      this.planesCamera.updateProjectionMatrix();
     }
   }
 
@@ -310,6 +340,69 @@ export class MoonScene {
     this.orbit.add(this.viewFrustum, this.observerMarker);
   }
 
+  createPlanes() {
+    const ring = (radius, color, opacity) => {
+      const points = [];
+      for (let i = 0; i <= 128; i++) {
+        const angle = i * Math.PI * 2 / 128;
+        points.push(new THREE.Vector3(radius * Math.cos(angle), 0, radius * Math.sin(angle)));
+      }
+      return line(points, color, opacity);
+    };
+    const plane = (color, opacity) => {
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(2.45, 80),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }));
+      mesh.rotation.x = -Math.PI / 2;
+      return mesh;
+    };
+    this.planes.add(plane(0x74baae, 0.1), ring(2.45, 0x85c9bb, 0.8));
+    this.lunarPlane = new THREE.Group();
+    this.lunarPlane.add(plane(0xe4c580, 0.09), ring(2.45, 0xe9d5a5, 0.9));
+    this.planes.add(this.lunarPlane);
+    this.planesEarth = sphere(0.52, 0x729f91);
+    this.planesMoon = sphere(0.17, 0xe8ddc4);
+    this.planes.add(this.planesEarth, this.planesMoon);
+    this.planes.add(new THREE.AmbientLight(0xffffff, 1.5));
+    const light = new THREE.DirectionalLight(0xffffff, 2);
+    light.position.set(3, 5, 6);
+    this.planes.add(light);
+    const grid = new THREE.Group();
+    for (const latitude of [-45, 0, 45]) {
+      const circle = ring(0.525 * Math.cos(latitude * DEG), 0xcee0d2, 0.65);
+      circle.position.y = 0.525 * Math.sin(latitude * DEG);
+      grid.add(circle);
+    }
+    for (let longitude = 0; longitude < 180; longitude += 45) {
+      const meridian = ring(0.526, 0xcee0d2, 0.65);
+      meridian.rotation.z = Math.PI / 2;
+      meridian.rotation.y = longitude * DEG;
+      grid.add(meridian);
+    }
+    this.earthGrid = grid;
+    this.planes.add(grid);
+    this.planes.add(line([new THREE.Vector3(0, -0.85, 0), new THREE.Vector3(0, 0.85, 0)], 0x85c9bb, 0.8));
+    this.declinationLine = line([new THREE.Vector3(), new THREE.Vector3()], 0xf2d88f);
+    this.planes.add(this.declinationLine);
+  }
+
+  updatePlanes(timestamp) {
+    const geometry = lunarOrbitGeometry(timestamp);
+    this.lunarPlane.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), geometry.normal);
+    this.planesMoon.position.copy(geometry.direction).multiplyScalar(2.45);
+    const position = this.declinationLine.geometry.attributes.position;
+    position.setXYZ(0, this.planesMoon.position.x, 0, this.planesMoon.position.z);
+    position.setXYZ(1, this.planesMoon.position.x, this.planesMoon.position.y, this.planesMoon.position.z);
+    position.needsUpdate = true;
+    this.declinationLine.geometry.computeBoundingSphere();
+    this.earthGrid.rotation.y = geometry.earthRotation;
+    const canvas = this.planesRenderer.domElement;
+    canvas.dataset.declination = String(geometry.declination);
+    canvas.dataset.moonDirection = geometry.direction.toArray().join(',');
+    canvas.dataset.planeNormal = geometry.normal.toArray().join(',');
+    canvas.dataset.earthRotation = String(geometry.earthRotation);
+    this.planesRenderer.render(this.planes, this.planesCamera);
+  }
+
   updateViewFrustum(timestamp) {
     const { origin, forward, corners } = orbitViewFrustum(timestamp, this.camera);
     const positions = this.viewFrustum.geometry.attributes.position;
@@ -400,6 +493,7 @@ export class MoonScene {
     this.sunRay.rotation.z = Math.atan2(sun.y, sun.x);
     this.sunRay.scale.x = 3.05;
     this.updateViewFrustum(timestamp);
+    this.updatePlanes(timestamp);
     this.skyRenderer.render(this.sky, this.camera);
     this.orbitRenderer.render(this.orbit, this.orbitCamera);
   }
