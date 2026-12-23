@@ -1,0 +1,22 @@
+{
+  "name": "moonatlas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:browser": "node tests/browser.mjs",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "astronomy-engine": "^2.1.19",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.33.0",
+    "vite": "^7.1.9",
+    "vitest": "^3.2.4"
+  }
+}
