@@ -2,6 +2,8 @@
 
 A desktop-first, offline lunar observatory for Frankfurt. Built with Three.js, Astronomy Engine and Vite.
 
+![MoonAtlas observatory showing the ground sky view, orbital views, time controls, and 12-month Moon declination timeline](docs/screenshot.png)
+
 ```sh
 npm install
 npm run dev
