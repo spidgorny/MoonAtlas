@@ -40,6 +40,42 @@ try {
   assert.ok(await page.$eval('#orbit-canvas', el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0));
   assert.ok(await page.$eval('#planes-canvas', el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0));
   assert.ok(await page.evaluate(() => document.querySelector('#planes-canvas').getBoundingClientRect().top > document.querySelector('#orbit-canvas').getBoundingClientRect().bottom), 'Orbital planes should appear below the existing orbit view');
+  const timelineLayout = await page.evaluate(() => {
+    const chart = document.querySelector('#declination-chart');
+    const timePanel = document.querySelector('.time-panel');
+    const dock = document.querySelector('.bottom-dock');
+    const obs = document.querySelector('.observation-panel');
+    const right = document.querySelector('.right-stack');
+    const chartRect = chart.getBoundingClientRect();
+    const timeRect = timePanel.getBoundingClientRect();
+    const dockRect = dock.getBoundingClientRect();
+    const obsRect = obs.getBoundingClientRect();
+    const rightRect = right.getBoundingClientRect();
+    const curve = chart.querySelector('.declination-curve');
+    const todayMarker = chart.querySelector('.today-marker');
+    return {
+      chartWidth: chartRect.width,
+      chartHeight: chartRect.height,
+      belowTimePanel: chartRect.top >= timeRect.bottom,
+      dockTop: dockRect.top,
+      obsBottom: obsRect.bottom,
+      rightBottom: rightRect.bottom,
+      curveSegments: curve ? (curve.getAttribute('d').match(/L /g) || []).length : 0,
+      todayVisible: chart.dataset.todayVisible,
+      todayHiddenAttr: todayMarker?.hasAttribute('hidden') ?? true,
+      todayText: todayMarker?.querySelector('text')?.textContent ?? '',
+      spanDays: (Number(chart.dataset.end) - Number(chart.dataset.start)) / 86400000,
+    };
+  });
+  assert.ok(timelineLayout.chartWidth > 300 && timelineLayout.chartHeight >= 72, 'Declination chart should render with a visible box');
+  assert.ok(timelineLayout.belowTimePanel, 'Declination chart should sit below the time controls');
+  assert.ok(timelineLayout.dockTop > 500, 'Bottom dock should leave the central sky open at 1440x1100');
+  assert.ok(timelineLayout.obsBottom <= timelineLayout.dockTop + 1 && timelineLayout.rightBottom <= timelineLayout.dockTop + 1, 'Side panels should not overlap the bottom dock');
+  assert.ok(timelineLayout.curveSegments > 600, 'Declination curve should contain >600 segments');
+  assert.equal(timelineLayout.todayVisible, 'true', 'Today should be visible on the initial 12-month timeline');
+  assert.equal(timelineLayout.todayHiddenAttr, false, 'Today marker should not be hidden on initial load');
+  assert.match(timelineLayout.todayText, /Today/);
+  assert.ok(timelineLayout.spanDays >= 364 && timelineLayout.spanDays <= 367, 'Timeline should span 12 months');
   const initialPlane = await page.$eval('#planes-canvas', el => ({ moon: el.dataset.moonDirection, normal: el.dataset.planeNormal, rotation: el.dataset.earthRotation }));
   await page.focus('.right-stack');
   await page.keyboard.press('End');
@@ -107,6 +143,9 @@ try {
   assert.notEqual(updatedPlane.normal, initialPlane.normal, 'The instantaneous orbit plane must follow the ephemeris');
   assert.notEqual(updatedPlane.rotation, initialPlane.rotation, 'The Earth grid must follow sidereal rotation');
   assert.match(await page.$eval('#declination', el => el.textContent), new RegExp(`${Math.abs(updatedPlane.declination).toFixed(1)}°`));
+  const chartDeclination = await page.$eval('#declination-chart', el => ({ dec: Number(el.dataset.declination), todayVisible: el.dataset.todayVisible }));
+  assert.ok(Math.abs(chartDeclination.dec - updatedPlane.declination) < 0.05, 'Timeline declination must match orbital planes declination');
+  assert.equal(chartDeclination.todayVisible, 'false', 'Today marker should be hidden when viewing 2024');
   assert.match(await page.$eval('#visibility', el => el.textContent), /ABOVE HORIZON/);
   assert.equal(await page.$eval('#sky-canvas', el => el.dataset.moonStyle), 'lit');
   assert.equal(await page.$eval('#sky-canvas', el => el.dataset.moonRimVisible), 'false', 'A well-lit Moon should not need a locating rim');
@@ -234,6 +273,29 @@ try {
   assert.equal(Number(await page.$eval('#local-time', el => el.dataset.timestamp)), Date.parse(sharedTime), 'A shared URL must override saved local time');
   assert.equal(new URL(page.url()).searchParams.get('lesson'), 'eclipse');
   assert.equal(new URL(page.url()).hash, '#sky');
+  await page.click('#now');
+  await new Promise(resolve => setTimeout(resolve, 2600));
+  const nowTimeline = await page.$eval('#declination-chart', el => ({
+    todayVisible: el.dataset.todayVisible,
+    currentX: Number(el.dataset.currentX),
+    time: Number(document.querySelector('#local-time').dataset.timestamp),
+  }));
+  assert.equal(nowTimeline.todayVisible, 'true', 'Returning to Now should show Today on the timeline');
+  const chartBox = await page.$eval('#declination-chart', el => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  });
+  await page.mouse.click(chartBox.left + chartBox.width * 0.52, chartBox.top + chartBox.height * 0.5);
+  await new Promise(resolve => setTimeout(resolve, 2600));
+  const clickedTimeline = await page.$eval('#declination-chart', el => ({
+    todayVisible: el.dataset.todayVisible,
+    currentX: Number(el.dataset.currentX),
+    time: Number(document.querySelector('#local-time').dataset.timestamp),
+  }));
+  const deltaDays = (clickedTimeline.time - nowTimeline.time) / 86400000;
+  assert.ok(deltaDays > 140 && deltaDays < 220, `Clicking the middle of the timeline should jump ~6 months ahead (got ${deltaDays.toFixed(1)} days)`);
+  assert.ok(clickedTimeline.currentX > nowTimeline.currentX + 200, 'Current marker should shift toward the middle of the chart');
+  assert.equal(clickedTimeline.todayVisible, 'true', 'Today marker should remain visible after jumping 6 months ahead');
   const rimMeasurements = await page.evaluate(async () => {
     const THREE = await import('/node_modules/.vite/deps/three.js');
     const { MoonScene } = await import('/src/scene.js');

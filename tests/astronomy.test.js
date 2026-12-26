@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { angularSeparation, apparentDiameter, calendarStep, dailyMoonMaximum, events, findSkyMatch, formatLocal, fromBerlinParts, horizon, HOUR, localDayBounds, observation, phaseName } from '../src/astronomy.js';
+import { angularSeparation, apparentDiameter, calendarStep, dailyMoonMaximum, declinationSeries, events, findSkyMatch, formatLocal, fromBerlinParts, horizon, HOUR, localDayBounds, moonDeclination, observation, phaseName } from '../src/astronomy.js';
 import { TimeAnimator } from '../src/animation.js';
+import { lunarOrbitGeometry } from '../src/scene.js';
+import { buildDeclinationPaths } from '../src/timeline.js';
 
 describe('Frankfurt ephemerides', () => {
   it('calculates realistic, distance-dependent apparent diameters', () => {
@@ -161,5 +163,58 @@ describe('time animation', () => {
     expect(animator.sample(1000)).toBe(125);
     expect(animator.sample(1500)).toBe(200);
     expect(animator.transition).toBeNull();
+  });
+});
+
+describe('declination timeline', () => {
+  it('computes geocentric declination matching the orbital planes view', () => {
+    for (const iso of ['2024-04-17T20:00:00Z', '2026-12-26T10:00:00Z', '2027-06-15T00:00:00Z']) {
+      const timestamp = Date.parse(iso);
+      expect(moonDeclination(timestamp)).toBeCloseTo(lunarOrbitGeometry(timestamp).declination, 8);
+    }
+  });
+
+  it('builds a 12-month sinusoidal declination series with month ticks', () => {
+    const input = Date.parse('2026-12-26T12:00:00Z');
+    const expectedStart = localDayBounds(input).start;
+    const expectedEnd = calendarStep(expectedStart, 'year', 1).time;
+    const series = declinationSeries(input);
+    expect(series.start).toBe(expectedStart);
+    expect(series.end).toBe(expectedEnd);
+    expect(series.points.length).toBeGreaterThanOrEqual(720);
+    expect(series.points.length).toBeLessThanOrEqual(740);
+    expect(series.points[0].time).toBe(series.start);
+    expect(series.points[series.points.length - 1].time).toBe(series.end);
+
+    let zeroCrossings = 0;
+    for (let i = 1; i < series.points.length; i++) {
+      expect(series.points[i].time).toBeGreaterThan(series.points[i - 1].time);
+      const prev = series.points[i - 1].declination;
+      const curr = series.points[i].declination;
+      if ((prev < 0 && curr >= 0) || (prev > 0 && curr <= 0)) zeroCrossings++;
+    }
+    expect(zeroCrossings).toBeGreaterThanOrEqual(24);
+    expect(series.max).toBeGreaterThan(17);
+    expect(series.min).toBeLessThan(-17);
+    expect(series.max).toBeLessThanOrEqual(30);
+    expect(series.min).toBeGreaterThanOrEqual(-30);
+    expect(series.monthTicks.length).toBeGreaterThanOrEqual(12);
+    expect(series.monthTicks.length).toBeLessThanOrEqual(13);
+    for (const tick of series.monthTicks) {
+      expect(tick.time).toBeGreaterThanOrEqual(series.start);
+      expect(tick.time).toBeLessThanOrEqual(series.end);
+    }
+  });
+
+  it('builds SVG line and area paths closed to the equator', () => {
+    const { linePath, areaPath } = buildDeclinationPaths(
+      [{ time: 0, declination: 10 }, { time: 1, declination: -10 }],
+      t => t * 100,
+      d => 50 - d,
+      50,
+    );
+    expect(linePath).toBe('M 0.0 40.0 L 100.0 60.0');
+    expect(areaPath).toBe('M 0.0 50.0 L 0.0 40.0 L 100.0 60.0 L 100.0 50.0 Z');
+    expect(buildDeclinationPaths([], t => t, d => d, 50)).toEqual({ linePath: '', areaPath: '' });
   });
 });

@@ -66,6 +66,8 @@ Rapid step clicks accumulate from the pending destination, not the partially ani
 
 Choose playback speed directly: **10 min/s**, **1 h/s**, **6 h/s**, or **1 day/s**. Rates describe simulated time per real second. Changing speed does not pause playback or change the current instant; the selected rate also applies after pausing and resuming.
 
+Below the time controls, the **Moon declination** timeline plots the Moon's geocentric equator-of-date declination as a sinusoidal curve over 12 months, with the 0° celestial equator highlighted. A teal **Today** line marks the real current date when it falls inside the displayed window, and a gold marker tracks the displayed simulated instant. Click anywhere on the chart or focus it and use the left/right arrow keys (hold Shift for a week, or press Home) to jump in time.
+
 Rise and set use Astronomy Engine's standard refraction and lunar-disc assumptions, unlike the airless altitude; upper transit can be below the horizon. Events are independently searched forward from the displayed instant. Supported navigation is limited to 1600–2200.
 
 The ephemeris test compares an airless Frankfurt observation with [JPL Horizons](https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%27301%27&EPHEM_TYPE=%27OBSERVER%27&CENTER=%27coord%40399%27&COORD_TYPE=%27GEODETIC%27&SITE_COORD=%278.6821%2C50.1109%2C0.112%27&START_TIME=%272024-04-08%2018%3A00%27&STOP_TIME=%272024-04-08%2019%3A00%27&STEP_SIZE=%271%20h%27&QUANTITIES=%274%2C20%27&APPARENT=%27AIRLESS%27): 8 April 2024 18:00 UTC, azimuth 281.583150°, altitude −0.472574°. Horizons is a validation reference, not a runtime dependency.

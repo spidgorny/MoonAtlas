@@ -16,6 +16,12 @@ const eventFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Berlin', weekday: 'short', day: 'numeric', month: 'short',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
 });
+const shortDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Berlin', day: 'numeric', month: 'short', year: 'numeric',
+});
+const monthTickFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Berlin', month: 'short',
+});
 
 export function localParts(date) {
   const parts = Object.fromEntries(partsFormatter.formatToParts(date).map(({ type, value }) => [type, value]));
@@ -24,6 +30,7 @@ export function localParts(date) {
 
 export function formatLocal(date) { return displayFormatter.format(date); }
 export function formatEvent(date) { return date ? eventFormatter.format(date) : 'Not found'; }
+export function formatShortDate(date) { return shortDateFormatter.format(date); }
 
 // Find all instants for a wall time; daylight-saving folds can have two.
 export function fromBerlinParts(parts) {
@@ -164,4 +171,53 @@ export function findSkyMatch(start, nominal, getHorizon = horizon) {
     for (let offset = -9 * 60000; offset <= 9 * 60000; offset += 60000) consider(center + offset);
   }
   return best ? { ...best, offset: best.time - nominal, referenceVisible: reference.altitude >= 0, close: reference.altitude >= 0 && best.separation <= 15 } : null;
+}
+
+export function moonDeclination(timestamp) {
+  const date = Astronomy.MakeTime(new Date(timestamp));
+  const vec = Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(date), Astronomy.GeoMoon(date));
+  return Math.asin(vec.z / Math.hypot(vec.x, vec.y, vec.z)) * 180 / Math.PI;
+}
+
+export function declinationSeries(startTimestamp, { months = 12, stepHours = 12 } = {}) {
+  const start = localDayBounds(startTimestamp).start;
+  let end;
+  if (months === 12) {
+    end = calendarStep(start, 'year', 1).time;
+  } else {
+    end = start;
+    for (let i = 0; i < months; i++) end = calendarStep(end, 'month', 1).time;
+  }
+  const step = stepHours * HOUR;
+  const points = [];
+  let min = Infinity;
+  let max = -Infinity;
+  for (let time = start; time <= end; time += step) {
+    const declination = moonDeclination(time);
+    points.push({ time, declination });
+    if (declination < min) min = declination;
+    if (declination > max) max = declination;
+  }
+  if (points[points.length - 1].time !== end) {
+    const declination = moonDeclination(end);
+    points.push({ time: end, declination });
+    if (declination < min) min = declination;
+    if (declination > max) max = declination;
+  }
+  const { year, month, day } = localParts(new Date(start));
+  const startMonthIndex = day === 1 ? month - 1 : month;
+  const monthTicks = [];
+  for (let m = 0; m <= months; m++) {
+    const totalMonth = startMonthIndex + m;
+    const y = year + Math.floor(totalMonth / 12);
+    const mo = (totalMonth % 12) + 1;
+    const resolved = fromBerlinParts({ year: y, month: mo, day: 1, hour: 0, minute: 0, second: 0 });
+    if (!resolved.length) continue;
+    const time = resolved[0];
+    if (time < start || time > end) continue;
+    const shortMonth = monthTickFormatter.format(new Date(time));
+    const label = mo === 1 || monthTicks.length === 0 ? `${shortMonth} '${String(y).slice(-2)}` : shortMonth;
+    monthTicks.push({ time, label });
+  }
+  return { start, end, points, monthTicks, min, max };
 }

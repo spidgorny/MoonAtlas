@@ -1,7 +1,8 @@
 import './style.css';
-import { HOUR, calendarStep, events, findSkyMatch, formatEvent, formatLocal, fromBerlinParts, observation } from './astronomy.js';
+import { HOUR, calendarStep, events, findSkyMatch, formatEvent, formatLocal, fromBerlinParts, moonDeclination, observation } from './astronomy.js';
 import { TimeAnimator } from './animation.js';
 import { MoonScene } from './scene.js';
+import { DeclinationTimeline } from './timeline.js';
 
 const app = document.querySelector('#app');
 const units = ['hour', 'day', 'week', 'month', 'year'];
@@ -61,16 +62,33 @@ app.innerHTML = `
           <div class="event-row"><span><b>↘</b> Set</span><strong id="set">—</strong></div>
         </section>
       </aside>
-      <div class="sky-caption"><span>✳</span> GROUND VIEW <i></i> <span id="look-direction">—</span> <i></i> TRUE ANGULAR SIZES <i></i> PATHS: NEXT 24 HOURS</div>
-      <section class="glass time-panel" aria-label="Time controls">
-        <div class="time-heading"><div><span class="overline">TRAVEL THROUGH TIME</span><h2>Make time for the Moon.</h2></div><div class="play-actions"><button id="play" type="button">▶ &nbsp; Play</button><button id="now" type="button">↺ &nbsp; Now</button></div></div>
-        <div class="speed-controls" role="group" aria-label="Playback speed"><span class="overline">PLAYBACK SPEED</span>${playbackSpeeds.map(({ rate, label, description }, index) => `<button type="button" data-speed="${rate}" aria-pressed="${index === 0}" aria-label="${description}" title="${description}">${label}</button>`).join('')}</div>
-        <div class="step-controls" aria-label="Step time">
-          ${units.map(unit => `<div class="step-unit" role="group" aria-label="${unit} step"><span>${unit}</span><div><button type="button" data-step="${unit}" data-direction="-1" aria-label="Step back one ${unit}" title="Step back one ${unit}">−</button><button type="button" data-step="${unit}" data-direction="1" aria-label="Step forward one ${unit}" title="Step forward one ${unit}">+</button></div></div>`).join('')}
-        </div>
-        <p id="match-status" class="match-status" aria-live="polite">Step by a day or more to find a similar visible sky position.</p>
-        <details class="date-details"><summary>Choose a local date &amp; time</summary><form id="date-form"><label>Date and time in Frankfurt <input type="datetime-local" id="date-input" required min="1600-01-01T00:00" max="2200-12-31T23:59"></label><button type="submit">Go to time</button><span id="date-error" role="alert"></span></form></details>
-      </section>
+      <div class="bottom-dock">
+        <div class="sky-caption"><span>✳</span> GROUND VIEW <i></i> <span id="look-direction">—</span> <i></i> TRUE ANGULAR SIZES <i></i> PATHS: NEXT 24 HOURS</div>
+        <section class="glass time-panel" aria-label="Time controls">
+          <div class="time-heading"><div><span class="overline">TRAVEL THROUGH TIME</span><h2>Make time for the Moon.</h2></div><div class="play-actions"><button id="play" type="button">▶ &nbsp; Play</button><button id="now" type="button">↺ &nbsp; Now</button></div></div>
+          <div class="speed-controls" role="group" aria-label="Playback speed"><span class="overline">PLAYBACK SPEED</span>${playbackSpeeds.map(({ rate, label, description }, index) => `<button type="button" data-speed="${rate}" aria-pressed="${index === 0}" aria-label="${description}" title="${description}">${label}</button>`).join('')}</div>
+          <div class="step-controls" aria-label="Step time">
+            ${units.map(unit => `<div class="step-unit" role="group" aria-label="${unit} step"><span>${unit}</span><div><button type="button" data-step="${unit}" data-direction="-1" aria-label="Step back one ${unit}" title="Step back one ${unit}">−</button><button type="button" data-step="${unit}" data-direction="1" aria-label="Step forward one ${unit}" title="Step forward one ${unit}">+</button></div></div>`).join('')}
+          </div>
+          <p id="match-status" class="match-status" aria-live="polite">Step by a day or more to find a similar visible sky position.</p>
+          <details class="date-details"><summary>Choose a local date &amp; time</summary><form id="date-form"><label>Date and time in Frankfurt <input type="datetime-local" id="date-input" required min="1600-01-01T00:00" max="2200-12-31T23:59"></label><button type="submit">Go to time</button><span id="date-error" role="alert"></span></form></details>
+        </section>
+        <section class="glass declination-panel" aria-label="Moon declination timeline over the next 12 months">
+          <div class="declination-header">
+            <div class="declination-title">
+              <span class="overline">MOON DECLINATION · NEXT 12 MONTHS</span>
+              <span class="declination-range" id="declination-range">—</span>
+            </div>
+            <div class="declination-legend">
+              <span><i class="decl-curve-key"></i> Declination</span>
+              <span id="declination-today-key"><i class="decl-today-key"></i> Today</span>
+              <span><i class="decl-current-key"></i> Displayed</span>
+              <strong class="declination-readout" id="declination-readout">—</strong>
+            </div>
+          </div>
+          <svg id="declination-chart" role="img" tabindex="0" aria-label="Sinusoidal graph of Moon geocentric declination over the next 12 months with today marked. Click or use arrow keys to move in time."></svg>
+        </section>
+      </div>
       <div id="render-error" class="render-error" role="alert" hidden></div>
     </div>
   </main>`;
@@ -108,6 +126,14 @@ try {
   $('#render-error').hidden = false;
   $('#render-error').textContent = `Unable to display the 3D views: ${error.message}. Enable WebGL and reload.`;
 }
+
+const timeline = new DeclinationTimeline({
+  svg: $('#declination-chart'),
+  rangeEl: $('#declination-range'),
+  readoutEl: $('#declination-readout'),
+  todayKeyEl: $('#declination-today-key'),
+  onSelectTime: target => moveTo(target, `Moving to ${formatLocal(new Date(target))} from the declination timeline.`),
+});
 
 function setStatus(message) { $('#match-status').textContent = message; }
 if (urlTime !== null && !validUrlTime) setStatus('The URL time is invalid or outside 1600–2200. Using your saved time or the present.');
@@ -259,6 +285,7 @@ function frame(now) {
     $('#look-direction').textContent = `LOOKING ${Math.round((scene.yaw % 360 + 360) % 360)}° · ${Math.round(scene.pitch)}° ALT`;
   }
   if (updatePath) lastPath = now;
+  timeline.update(timestamp, Date.now(), moonDeclination(timestamp));
   $('#local-time').textContent = formatLocal(new Date(timestamp));
   $('#local-time').dataset.timestamp = String(timestamp);
   $('#phase-name').textContent = data.phaseName;
